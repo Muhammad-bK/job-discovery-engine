@@ -204,10 +204,21 @@ async function githubRequest(env, path, options = {}) {
 }
 
 export async function fetchLatestSummary(env) {
-  const rawBase = env.GITHUB_RAW_BASE
-    || `https://raw.githubusercontent.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/${env.GITHUB_REF}`;
+  const ref = env.GITHUB_REF || "main";
+  const rawBase = String(env.GITHUB_RAW_BASE
+    || `https://raw.githubusercontent.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/${ref}`).replace(/\/+$/, "");
+  let commitSha = null;
   try {
-    const response = await fetch(`${rawBase}/public/data/jobs.json?at=${Date.now()}`, {
+    const commit = await githubRequest(env, `/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/commits/${encodeURIComponent(ref)}`);
+    commitSha = commit?.sha ?? null;
+  } catch (error) {
+    console.error("Could not resolve latest commit for run summary", error);
+  }
+  const rawUrl = commitSha && rawBase.endsWith(`/${ref}`)
+    ? `${rawBase.slice(0, -ref.length)}${commitSha}/public/data/jobs.json`
+    : `${rawBase}/public/data/jobs.json`;
+  try {
+    const response = await fetch(`${rawUrl}?at=${Date.now()}`, {
       headers: { "User-Agent": "job-radar-scheduler", Accept: "application/json" },
     });
     if (!response.ok) {
@@ -216,7 +227,7 @@ export async function fetchLatestSummary(env) {
     }
     const data = await response.json();
     if (!data?.generatedAt) {
-      console.error("Latest jobs summary has no generatedAt", rawBase);
+      console.error("Latest jobs summary has no generatedAt", rawUrl);
       return null;
     }
     return {
