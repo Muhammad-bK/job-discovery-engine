@@ -1,0 +1,60 @@
+{
+  "userAgent": "job-radar/1.0 (personal job search; https://github.com/Muhammad-bK/job-discovery-engine)",
+  "maxJobs": 80,
+  "verificationConcurrency": 4,
+  "platformPacingMs": 1200,
+  "requestTimeoutMs": 25000,
+  "sources": {
+    "arbeitnow": {
+      "enabled": true,
+      "pages": 5
+    },
+    "greenhouse": {
+      "enabled": true,
+      "companies": {
+        "celonis": "Celonis",
+        "isarAerospace": "Isar Aerospace",
+        "helsing": "Helsing",
+        "hellofresh": "HelloFresh",
+        "sumup": "SumUp",
+        "raisin": "Raisin",
+        "staffbase": "Staffbase",
+        "n26": "N26",
+        "contentful": "Contentful",
+        "trivago": "trivago"
+      }
+    },
+    "ashby": {
+      "enabled": true,
+      "companies": {
+        "n8n": "n8n",
+        "deepl": "DeepL",
+        "supabase": "Supabase",
+        "weaviate": "Weaviate",
+        "neon": "Neon",
+        "posthog": "PostHog"
+      }
+    },
+    "smartrecruiters": {
+      "enabled": true,
+      "country": "de",
+      "maxPerQuery": 100,
+      "queries": [
+        "machine learning",
+        "DevOps",
+        "platform engineer",
+        "AI",
+        "Kubernetes",
+        "Working Student",
+        "Werkstudent",
+        "data engineer",
+        "software engineer"
+      ],
+      "companies": {
+        "BoschGroup": "Bosch Group",
+        "Continental": "Continental",
+        "DeliveryHero": "Delivery Hero"
+      }
+    }
+  }
+}

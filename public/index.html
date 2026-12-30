@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Job Radar finds public job listings, verifies them against the employer's own applicant-tracking system, blocks stale posts, and ranks live roles against a CV-derived MLOps and AI infrastructure profile.">
+    <meta name="theme-color" content="#f4f1e9">
+    <title>Job Radar — employer-verified roles, ranked for your CV</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#rankings">Skip to ranked jobs</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="Job Radar home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" focusable="false">
+              <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".3"/>
+              <circle cx="16" cy="16" r="7.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".55"/>
+              <path d="M16 16 25.5 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              <circle cx="16" cy="16" r="2.6" fill="currentColor"/>
+              <circle cx="25" cy="8" r="2.1" fill="#d8ef72"/>
+            </svg>
+          </span>
+          <span class="brand-name">Job Radar</span>
+        </a>
+        <nav class="primary-nav" aria-label="Primary">
+          <a href="#rankings">Rankings</a>
+          <a href="#verification">Verification</a>
+          <a href="#method">Method</a>
+        </nav>
+        <a class="repo-link" href="https://github.com/Muhammad-bK/job-discovery-engine" target="_blank" rel="noopener noreferrer">
+          Source <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+
+    <main id="top">
+      <div id="loadError" class="load-error" role="alert" hidden></div>
+
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="ping" aria-hidden="true"></span> Independent job search · Germany + remote</p>
+          <h1 id="hero-title">The shortlist that checks the <em>employer</em>, not just the board.</h1>
+          <p class="lede">
+            Job Radar scans public job feeds, follows each application link back to the employer’s own jobs system,
+            and hides roles that have already been taken down. What remains is ranked against one CV profile —
+            with every score itemised.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#rankings">See ranked jobs <span aria-hidden="true">↓</span></a>
+            <a class="button button-quiet" href="#method">How ranking works</a>
+          </div>
+          <p class="hero-foot">No account. No CV upload. The feed is static; the scores are recomputed in your browser.</p>
+        </div>
+
+        <aside class="profile-card" aria-labelledby="profileName">
+          <div class="profile-card-glow" aria-hidden="true"></div>
+          <div class="profile-top">
+            <span class="profile-label">Ranking profile</span>
+            <span class="profile-status">CV-derived</span>
+          </div>
+          <h2 id="profileName">MLOps &amp; AI Infrastructure</h2>
+          <p id="profileHeadline" class="profile-headline"></p>
+          <p id="profileSummary" class="profile-summary"></p>
+          <dl class="profile-facts">
+            <div>
+              <dt>Based in</dt>
+              <dd id="profileLocation">Erlangen, Germany</dd>
+            </div>
+            <div>
+              <dt>Experience</dt>
+              <dd id="profileExperience">3+ years</dd>
+            </div>
+            <div>
+              <dt>Languages</dt>
+              <dd id="profileLanguages">English C1 · German A1</dd>
+            </div>
+          </dl>
+          <div id="profileTopSkills" class="profile-skills" aria-label="Profile skills"></div>
+          <p class="profile-note">Only this compact profile summary is published. The source CV stays private.</p>
+        </aside>
+      </section>
+
+      <section class="wrap snapshot-section" aria-labelledby="snapshot-title">
+        <div class="snapshot-head">
+          <div>
+            <p class="eyebrow">Last crawl</p>
+            <h2 id="snapshot-title">What the scan found</h2>
+          </div>
+          <p id="snapshotTime" class="snapshot-time"></p>
+        </div>
+        <div id="statGrid" class="stat-grid"></div>
+        <p id="sourceNote" class="source-note"></p>
+      </section>
+
+      <section id="verification" class="wrap section-block" aria-labelledby="verification-title">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">The important difference</p>
+            <h2 id="verification-title">A listing is not a vacancy until the employer agrees.</h2>
+          </div>
+          <p>
+            Aggregators are good at finding postings and bad at noticing when one disappears. Job Radar resolves that
+            conflict at the source: it asks the employer’s applicant-tracking system whether the role is still there.
+          </p>
+        </div>
+
+        <div class="process-grid">
+          <article class="process-card">
+            <span class="process-number">01</span>
+            <h3>Follow the apply link</h3>
+            <p>An aggregator page is only a lead. The crawler follows its apply link to the employer or their ATS.</p>
+          </article>
+          <article class="process-card">
+            <span class="process-number">02</span>
+            <h3>Ask the employer’s system</h3>
+            <p>Greenhouse, Ashby, SmartRecruiters, Lever and Personio have public status endpoints. A missing ID or a 404 is a removal, not a ranking problem.</p>
+          </article>
+          <article class="process-card">
+            <span class="process-number">03</span>
+            <h3>Keep uncertainty visible</h3>
+            <p>If a page is rate-limited, JavaScript-only or points to another board, the role is not called “verified”. It moves to the review ledger instead.</p>
+          </article>
+        </div>
+
+        <div class="ledger-callout">
+          <div>
+            <p class="eyebrow">Full liveness ledger</p>
+            <h3 id="ledgerHeadline">Every blocked and uncertain listing is still inspectable.</h3>
+            <p>
+              Stale roles never enter the ranked feed. If an employer page is ambiguous, it is shown separately with
+              the exact reason, so you can decide whether to check it manually.
+            </p>
+          </div>
+          <button class="button button-dark" type="button" data-open-tab="removed">
+            Open the ledger <span aria-hidden="true">↓</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="rankings" class="wrap section-block ranked-section" aria-labelledby="rankings-title">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">The shortlist</p>
+            <h2 id="rankings-title">Ranked against the CV profile</h2>
+            <p id="resultSummary" class="section-lede">Loading the latest crawl…</p>
+          </div>
+          <p class="updated" id="lastUpdated"></p>
+        </div>
+
+        <div class="tab-shell">
+          <div class="tablist" role="tablist" aria-label="Job and verification lists">
+            <button class="tab is-active" id="tab-ranked" type="button" role="tab" aria-selected="true" aria-controls="ranked-panel" data-tab="ranked">
+              Ranked <span class="tab-count" data-count="ranked">0</span>
+            </button>
+            <button class="tab" id="tab-review" type="button" role="tab" aria-selected="false" aria-controls="review-panel" tabindex="-1" data-tab="review">
+              Needs review <span class="tab-count" data-count="review">0</span>
+            </button>
+            <button class="tab" id="tab-removed" type="button" role="tab" aria-selected="false" aria-controls="removed-panel" tabindex="-1" data-tab="removed">
+              Stale, blocked <span class="tab-count" data-count="removed">0</span>
+            </button>
+          </div>
+
+          <div id="ranked-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-ranked" tabindex="0">
+            <form class="controls" id="filterForm" role="search" autocomplete="off">
+              <label class="control control-search">
+                <span class="control-label">Search</span>
+                <input id="searchInput" name="query" type="search" placeholder="Title, company, skill…" aria-label="Search jobs by title, company or skill">
+              </label>
+              <label class="control">
+                <span class="control-label">Track</span>
+                <select id="trackFilter" name="track" aria-label="Filter by track"></select>
+              </label>
+              <label class="control">
+                <span class="control-label">Location</span>
+                <select id="locationFilter" name="location" aria-label="Filter by location">
+                  <option value="all">Any target location</option>
+                  <option value="core">Erlangen / Nuremberg</option>
+                  <option value="bavaria">Bavaria</option>
+                  <option value="germany">Germany</option>
+                  <option value="remote">Remote</option>
+                </select>
+              </label>
+              <label class="control">
+                <span class="control-label">Type</span>
+                <select id="typeFilter" name="type" aria-label="Filter by employment type">
+                  <option value="all">All types</option>
+                  <option value="Working student">Working student</option>
+                  <option value="Internship">Internship</option>
+                  <option value="Full-time">Full-time</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+              <label class="control">
+                <span class="control-label">Sort</span>
+                <select id="sortFilter" name="sort" aria-label="Sort jobs">
+                  <option value="rank">Best match</option>
+                  <option value="newest">Newest first</option>
+                  <option value="company">Company A–Z</option>
+                </select>
+              </label>
+              <button class="clear-button" id="clearFilters" type="button">Clear filters</button>
+            </form>
+
+            <div id="listMeta" class="list-meta" aria-live="polite"></div>
+            <div id="jobList" class="job-list"></div>
+            <div id="emptyState" class="empty-state" hidden>
+              <p class="empty-kicker">No roles match these filters.</p>
+              <p>Clear a filter or try a broader search.</p>
+              <button class="button button-quiet" id="emptyClear" type="button">Reset the filters</button>
+            </div>
+            <div class="load-more-wrap">
+              <button class="button button-quiet" id="loadMore" type="button" hidden>Show more roles</button>
+            </div>
+          </div>
+
+          <div id="review-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-review" tabindex="0" hidden>
+            <div class="tab-intro">
+              <h3>Reachable, but not employer-confirmed.</h3>
+              <p>
+                These listings were not counted as live because the final page was rate-limited, JavaScript-only, or
+                did not show enough role evidence. They are excluded from the ranking rather than guessed into it.
+              </p>
+            </div>
+            <div id="reviewList" class="evidence-list"></div>
+          </div>
+
+          <div id="removed-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-removed" tabindex="0" hidden>
+            <div class="tab-intro">
+              <h3>The employer said no. The aggregator had not caught up.</h3>
+              <p>
+                These roles were found on an aggregator, followed to the employer’s system, and then rejected with a
+                404/410 response or an explicit closure message. They are blocked from the ranked feed.
+              </p>
+            </div>
+            <div id="removedList" class="evidence-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="method" class="wrap section-block method-section" aria-labelledby="method-title">
+        <div class="method-copy">
+          <p class="eyebrow">Show your work</p>
+          <h2 id="method-title">A score you can take apart.</h2>
+          <p>
+            The fit score is deterministic and rule-based — no model is asked to invent a judgement. Skills, role
+            alignment, location, eligibility and freshness are scored separately, then combined with fixed weights.
+          </p>
+          <ul class="method-points">
+            <li><strong>Skills</strong> are matched against the CV profile’s weighted catalogue and the complete posting text.</li>
+            <li><strong>Eligibility</strong> drops for mandatory German fluency, PhD requirements, clearances and experience far above three years.</li>
+            <li><strong>Location</strong> prefers Erlangen/Nuremberg, then Bavaria, the rest of Germany, and remote roles open to Germany or Europe.</li>
+            <li><strong>Uncertainty is never rewarded.</strong> A stale role is removed; an unconfirmed one is not ranked.</li>
+          </ul>
+        </div>
+        <div id="weightGrid" class="weight-grid" aria-label="Ranking weights"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div>
+          <a class="brand brand-footer" href="#top" aria-label="Job Radar home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" focusable="false">
+                <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".3"/>
+                <circle cx="16" cy="16" r="7.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".55"/>
+                <path d="M16 16 25.5 7.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <circle cx="16" cy="16" r="2.6" fill="currentColor"/>
+                <circle cx="25" cy="8" r="2.1" fill="#d8ef72"/>
+              </svg>
+            </span>
+            <span class="brand-name">Job Radar</span>
+          </a>
+          <p class="footer-note">
+            A personal research project, not a recruitment agency. Always confirm details and eligibility on the
+            original posting. Links go to the employer or ATS where one is known.
+          </p>
+        </div>
+        <div>
+          <p class="eyebrow">Sources in the last crawl</p>
+          <div id="sourcesList" class="sources-list"></div>
+          <p class="footer-note">Crawling is scheduled daily in GitHub Actions. Only public, no-key job feeds are used.</p>
+        </div>
+      </div>
+      <div class="wrap footer-bottom">
+        <span>Job Radar · static site on GitHub Pages</span>
+        <a href="https://github.com/Muhammad-bK/job-discovery-engine" target="_blank" rel="noopener noreferrer">View the code <span aria-hidden="true">↗</span></a>
+      </div>
+    </footer>
+
+    <noscript>
+      <div class="noscript">Job Radar needs JavaScript to load the ranked job feed and render the shortlist.</div>
+    </noscript>
+  </body>
+</html>
