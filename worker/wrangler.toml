@@ -1,0 +1,26 @@
+name = "job-radar-scheduler"
+main = "src/index.js"
+compatibility_date = "2026-12-30"
+workers_dev = true
+
+# Cloudflare's free Workers plan allows a one-minute Cron Trigger. The Worker only
+# checks whether a crawl is due and dispatches GitHub Actions; the crawl itself
+# stays on GitHub-hosted runners so it never hits the Worker CPU/subrequest limits.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+GITHUB_OWNER = "Muhammad-bK"
+GITHUB_REPO = "job-discovery-engine"
+GITHUB_WORKFLOW = "refresh-jobs.yml"
+GITHUB_REF = "main"
+GITHUB_RAW_BASE = "https://raw.githubusercontent.com/Muhammad-bK/job-discovery-engine/main"
+DEFAULT_INTERVAL_MINUTES = "60"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "job-radar-db"
+# Replace this after `wrangler d1 create job-radar-db`.
+# Replaced with the real id after `wrangler d1 create job-radar-db`.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

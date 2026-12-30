@@ -9,7 +9,7 @@
   },
   "scripts": {
     "crawl": "node src/crawl.mjs",
-    "test": "node --test tests/ranking.test.mjs tests/normalize.test.mjs tests/pipeline.test.mjs tests/verify.test.mjs",
+    "test": "node --test tests/ranking.test.mjs tests/normalize.test.mjs tests/pipeline.test.mjs tests/verify.test.mjs tests/history.test.mjs tests/worker.test.mjs",
     "serve": "node scripts/serve.mjs"
   },
   "license": "MIT"

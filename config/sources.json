@@ -1,6 +1,6 @@
 {
   "userAgent": "job-radar/1.0 (personal job search; https://github.com/Muhammad-bK/job-discovery-engine)",
-  "maxJobs": 80,
+  "maxJobs": 300,
   "verificationConcurrency": 4,
   "platformPacingMs": 1200,
   "requestTimeoutMs": 25000,

@@ -4,9 +4,20 @@ const state = {
   data: null,
   profile: null,
   jobs: [],
-  filters: { query: "", track: "all", location: "all", type: "all", sort: "rank" },
+  filters: { query: "", track: "all", location: "all", type: "all", status: "all", sort: "rank" },
   visible: 20,
   activeTab: "ranked",
+  workStatuses: {},
+  adminToken: "",
+  schedulerMessage: { text: "", error: false },
+  backend: {
+    base: "",
+    connected: false,
+    adminConfigured: false,
+    state: null,
+    error: "",
+    timer: null,
+  },
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -38,6 +49,48 @@ const METHOD_LABELS = {
   platform_only: "platform only",
   apply_link: "apply-link check",
 };
+
+const RUN_STATUS_LABELS = {
+  dispatching: "Dispatching",
+  dispatch_failed: "Dispatch failed",
+  dispatch_timeout: "Dispatch timed out",
+  queued: "Queued",
+  waiting: "Waiting",
+  requested: "Requested",
+  pending: "Pending",
+  in_progress: "Running",
+  completed: "Completed",
+  success: "Succeeded",
+  failure: "Failed",
+  cancelled: "Cancelled",
+  skipped: "Skipped",
+  timed_out: "Timed out",
+  action_required: "Action required",
+};
+
+const WORKFLOW_STATUS_LABELS = {
+  saved: "Saved",
+  applied: "Applied",
+  ignored: "Ignored",
+};
+
+function statusLabel(status) {
+  return WORKFLOW_STATUS_LABELS[status] ?? "Seen";
+}
+
+function runStatusLabel(run) {
+  return RUN_STATUS_LABELS[run.conclusion || run.status] ?? (run.conclusion || run.status || "queued");
+}
+
+function formatInterval(minutes) {
+  const value = Number(minutes);
+  if (!Number.isFinite(value)) return "—";
+  if (value === 1) return "every minute";
+  if (value < 60) return `every ${value} minutes`;
+  if (value === 60) return "every hour";
+  if (value % 60 === 0) return `every ${value / 60} hours`;
+  return `every ${value} minutes`;
+}
 
 function el(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -152,6 +205,36 @@ function fitBadge(job) {
   return el("span", { class: `badge badge-fit fit-${label.toLowerCase()}` }, label);
 }
 
+function historyBadge(job) {
+  if (job.newSinceLastRun) {
+    const label = job.isFirstSeen ? "New · first seen" : "New since last fetch";
+    return el(
+      "span",
+      {
+        class: "badge badge-new",
+        title: job.isFirstSeen
+          ? "Never seen in an earlier fetch."
+          : "Seen in older history, but absent from the immediately previous fetch.",
+      },
+      label,
+    );
+  }
+  return el(
+    "span",
+    {
+      class: "badge badge-seen",
+      title: `Present in the previous fetch. Seen ${job.seenCount ?? 1} time${(job.seenCount ?? 1) === 1 ? "" : "s"} in total.`,
+    },
+    "Seen before",
+  );
+}
+
+function workflowBadge(job) {
+  const status = state.workStatuses[job.historyKey]?.status;
+  if (!status) return null;
+  return el("span", { class: `badge badge-work is-${status}` }, statusLabel(status));
+}
+
 function sourceBadge(job) {
   return el("span", { class: "badge badge-source" }, job.sourceLabel ?? job.source ?? "source");
 }
@@ -169,6 +252,45 @@ function createList(items, className = "") {
   const list = el("ul", { class: className });
   for (const item of items ?? []) list.append(el("li", {}, item));
   return list;
+}
+
+function createWorkflowControls(job) {
+  const current = state.workStatuses[job.historyKey]?.status ?? null;
+  const connected = state.backend.connected;
+  const usable = connected && Boolean(job.historyKey);
+  const wrap = el("div", { class: "job-workflow" }, el("span", { class: "workflow-label" }, "Your workflow"));
+  const group = el("div", {
+    class: "workflow-buttons",
+    role: "group",
+    "aria-label": `Workflow status for ${job.title} at ${job.company}`,
+  });
+  for (const [status, label] of [["saved", "Save"], ["applied", "Applied"], ["ignored", "Ignore"]]) {
+    const active = current === status;
+    const button = el("button", {
+      type: "button",
+      class: `status-button${active ? " is-active" : ""}`,
+      "aria-pressed": active ? "true" : "false",
+      disabled: !usable,
+      title: !connected
+        ? "Connect the scheduler backend to track job states."
+        : !state.adminToken
+          ? "Unlock scheduler controls to save a status."
+          : active
+            ? "Click again to clear this status."
+            : `Mark this job as ${statusLabel(status).toLowerCase()}.`,
+    }, label);
+    button.addEventListener("click", () => updateJobStatus(job, status));
+    group.append(button);
+  }
+  wrap.append(group);
+  if (connected && !state.adminToken) {
+    wrap.append(el("span", { class: "workflow-hint" }, "Unlock controls to edit"));
+  } else if (connected && current) {
+    wrap.append(el("span", { class: "workflow-hint" }, "Click the active status again to clear it"));
+  } else if (!connected) {
+    wrap.append(el("span", { class: "workflow-hint" }, "Scheduler not connected"));
+  }
+  return wrap;
 }
 
 function createJobCard(job) {
@@ -189,7 +311,15 @@ function createJobCard(job) {
   );
 
   const main = el("div", { class: "job-main" });
-  const kicker = el("div", { class: "job-kicker" }, el("span", { class: "company-name" }, job.company), verifiedBadge(job), fitBadge(job));
+  const kicker = el(
+    "div",
+    { class: "job-kicker" },
+    el("span", { class: "company-name" }, job.company),
+    verifiedBadge(job),
+    fitBadge(job),
+    historyBadge(job),
+    workflowBadge(job),
+  );
   const title = el("h3", { class: "job-title" }, job.title);
   const meta = el(
     "div",
@@ -218,7 +348,7 @@ function createJobCard(job) {
 
   main.append(kicker, title, meta);
   if (alsoSeen) main.append(alsoSeen);
-  main.append(skillRow, actions);
+  main.append(skillRow, actions, createWorkflowControls(job));
 
   const weightTotal = Object.values(state.profile.weights ?? {}).reduce((sum, value) => sum + Number(value), 0);
   const breakdown = el("div", { class: "breakdown" });
@@ -286,6 +416,16 @@ function createJobCard(job) {
       {},
       el("p", { class: "details-section-title" }, `CV skills found · ${job.matchedSkills?.length ?? 0} of ${job.evidence?.totalSkillCount ?? "—"}`),
       allSkills,
+    ),
+    el(
+      "section",
+      {},
+      el("p", { class: "details-section-title" }, "Fetch history"),
+      el(
+        "p",
+        { class: "method-note" },
+        `${job.newSinceLastRun ? "New since the immediately previous fetch." : "Also present in the immediately previous fetch."} First seen ${formatDateTime(job.firstSeenAt)} · last seen ${formatDateTime(job.lastSeenAt)} · seen ${job.seenCount ?? 1} time${(job.seenCount ?? 1) === 1 ? "" : "s"}.`,
+      ),
     ),
     verificationNote,
     el(
@@ -374,24 +514,30 @@ function populateSelects() {
 function populateStats() {
   const stats = state.data.stats;
   const feeds = (stats.sources ?? []).filter((source) => source.status !== "failed").length;
+  const newLive = Number(stats.newLiveSinceLastRun ?? 0);
+  const seenLive = Number(stats.seenLiveSinceLastRun ?? stats.verifiedLive ?? 0);
+  const firstSeen = Number(stats.firstSeenLive ?? 0);
+  const shownAll = Number(stats.published) >= Number(stats.verifiedLive);
   const cards = [
-    {
-      value: formatNumber(feeds),
-      label: "Public feeds scanned",
-      detail: "Arbeitnow, Greenhouse, Ashby and SmartRecruiters",
-      tone: "",
-    },
-    {
-      value: formatNumber(stats.rawRowsScanned),
-      label: "Listings scanned",
-      detail: `${formatNumber(stats.candidatesAfterSourceFilters)} passed title and location screening`,
-      tone: "",
-    },
     {
       value: formatNumber(stats.verifiedLive),
       label: "Confirmed live at employer",
-      detail: `${formatNumber(stats.published)} highest-ranked roles are shown`,
+      detail: shownAll
+        ? "Every ranked live role is shown in the shortlist"
+        : `${formatNumber(stats.published)} highest-ranked roles are shown`,
       tone: "is-live",
+    },
+    {
+      value: formatNumber(newLive),
+      label: "New since last fetch",
+      detail: `${formatNumber(firstSeen)} never seen in any earlier fetch`,
+      tone: "is-new",
+    },
+    {
+      value: formatNumber(seenLive),
+      label: "Seen before, still live",
+      detail: "Present in the previous fetch and still listed at the employer",
+      tone: "is-seen",
     },
     {
       value: formatNumber(stats.staleRemoved),
@@ -418,8 +564,8 @@ function populateStats() {
       ),
     ),
   );
-  $("#snapshotTime").textContent = `Crawled ${formatDateTime(state.data.generatedAt)}`;
-  $("#sourceNote").textContent = `${formatNumber(stats.duplicatesCollapsed)} duplicate overlaps collapsed before liveness checks. ${formatNumber(stats.published)} of ${formatNumber(stats.verifiedLive)} verified live roles are published in the shortlist.`;
+  $("#snapshotTime").textContent = `Fetched ${formatDateTime(state.data.generatedAt)}`;
+  $("#sourceNote").textContent = `Scanned ${formatNumber(stats.rawRowsScanned)} rows across ${formatNumber(feeds)} public feeds; ${formatNumber(stats.candidatesAfterSourceFilters)} passed title/location screening and ${formatNumber(stats.duplicatesCollapsed)} overlaps were collapsed. ${shownAll ? `All ${formatNumber(stats.verifiedLive)} verified live roles are published.` : `${formatNumber(stats.published)} of ${formatNumber(stats.verifiedLive)} verified live roles are published.`}`;
   $("#lastUpdated").textContent = `Last crawl · ${formatDateTime(state.data.generatedAt)}`;
   $("#ledgerHeadline").textContent = `${formatNumber(stats.staleRemoved)} stale role${stats.staleRemoved === 1 ? "" : "s"} blocked; ${formatNumber(stats.unverified)} left for manual review.`;
 }
@@ -504,7 +650,7 @@ function matchesLocationFilter(job, value) {
 }
 
 function filteredJobs() {
-  const { query, track, location, type, sort } = state.filters;
+  const { query, track, location, type, status, sort } = state.filters;
   const queryTokens = normalizeText(query).split(" ").filter(Boolean);
   const filtered = state.jobs.filter((job) => {
     const haystack = normalizeText([
@@ -525,6 +671,11 @@ function filteredJobs() {
         return false;
       }
     }
+    const workflowStatus = state.workStatuses[job.historyKey]?.status ?? null;
+    if (status === "new" && !job.newSinceLastRun) return false;
+    if (status === "seen" && job.newSinceLastRun) return false;
+    if (status === "unworked" && workflowStatus) return false;
+    if (["saved", "applied", "ignored"].includes(status) && workflowStatus !== status) return false;
     return true;
   });
 
@@ -557,7 +708,8 @@ function renderRankedList() {
     ? `Showing ${visible.length} of ${total} matching role${total === 1 ? "" : "s"} · ${state.jobs.length} in the ranked shortlist.`
     : "No roles match the current filters.";
   const stats = state.data.stats;
-  $("#resultSummary").textContent = `Top ${formatNumber(stats.published)} of ${formatNumber(stats.verifiedLive)} employer-verified roles, ranked against the ${state.profile.name} profile.`;
+  const shownAll = Number(stats.published) >= Number(stats.verifiedLive);
+  $("#resultSummary").textContent = `${shownAll ? `All ${formatNumber(stats.verifiedLive)}` : `Top ${formatNumber(stats.published)} of ${formatNumber(stats.verifiedLive)}`} employer-verified roles, ranked against the ${state.profile.name} profile. ${formatNumber(stats.newLiveSinceLastRun ?? 0)} live roles are new since the previous fetch.`;
 }
 
 function renderEvidenceList(selector, items, kind, emptyMessage) {
@@ -575,12 +727,13 @@ function renderTabsContent() {
 }
 
 function clearFilters() {
-  state.filters = { query: "", track: "all", location: "all", type: "all", sort: "rank" };
+  state.filters = { query: "", track: "all", location: "all", type: "all", status: "all", sort: "rank" };
   state.visible = 20;
   $("#searchInput").value = "";
   $("#trackFilter").value = "all";
   $("#locationFilter").value = "all";
   $("#typeFilter").value = "all";
+  $("#statusFilter").value = "all";
   $("#sortFilter").value = "rank";
   renderRankedList();
 }
@@ -595,6 +748,7 @@ function bindEvents() {
     ["trackFilter", "track"],
     ["locationFilter", "location"],
     ["typeFilter", "type"],
+    ["statusFilter", "status"],
     ["sortFilter", "sort"],
   ]) {
     $(`#${id}`).addEventListener("change", (event) => {
@@ -634,6 +788,453 @@ function bindEvents() {
       $("#rankings").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     });
   }
+
+  $("#scheduleForm").addEventListener("submit", saveSchedule);
+  $("#runNow").addEventListener("click", runNow);
+  $("#unlockButton").addEventListener("click", unlockControls);
+  $("#adminTokenInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      unlockControls();
+    }
+  });
+}
+
+function loadStoredAdminToken() {
+  try {
+    return window.localStorage.getItem("jobRadarAdminToken") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function storeAdminToken(token) {
+  try {
+    if (token) window.localStorage.setItem("jobRadarAdminToken", token);
+    else window.localStorage.removeItem("jobRadarAdminToken");
+  } catch {
+    // Private browsing or storage policy can disable localStorage; the token
+    // still works for the current page session.
+  }
+}
+
+function updateSchedulerMessageNode() {
+  const node = $("#schedulerMessage");
+  if (!node) return;
+  node.textContent = state.schedulerMessage.text;
+  node.classList.toggle("is-error", Boolean(state.schedulerMessage.error));
+}
+
+function setSchedulerMessage(text, error = false) {
+  state.schedulerMessage = { text: text ?? "", error: Boolean(error) };
+  updateSchedulerMessageNode();
+}
+
+async function apiRequest(path, { method = "GET", body, auth = false, token = null } = {}) {
+  const base = state.backend.base;
+  if (!base) {
+    const error = new Error("Scheduler backend is not connected.");
+    error.status = 0;
+    error.code = "not_connected";
+    throw error;
+  }
+  const headers = { Accept: "application/json" };
+  let payload;
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  if (auth) {
+    const credential = token ?? state.adminToken;
+    if (!credential) {
+      const error = new Error("Admin token is required.");
+      error.status = 401;
+      error.code = "unauthorized";
+      throw error;
+    }
+    headers.Authorization = `Bearer ${credential}`;
+  }
+  let response;
+  try {
+    response = await fetch(`${base}${path}`, { method, headers, body: payload, cache: "no-store" });
+  } catch (cause) {
+    const error = new Error("Scheduler API could not be reached.");
+    error.status = 0;
+    error.code = "network_error";
+    error.cause = cause;
+    throw error;
+  }
+  let data = null;
+  const text = await response.text();
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { error: `Unexpected response from scheduler (HTTP ${response.status})` };
+  }
+  if (!response.ok) {
+    const error = new Error(data?.error || `Scheduler request failed (HTTP ${response.status})`);
+    error.status = response.status;
+    error.code = data?.code;
+    throw error;
+  }
+  return data;
+}
+
+function handleSchedulerError(error, prefix) {
+  if (error?.status === 401) {
+    state.adminToken = "";
+    storeAdminToken("");
+    setSchedulerMessage(`${prefix}: the admin token was rejected. Unlock again.`, true);
+    renderScheduler();
+    renderRankedList();
+    return;
+  }
+  setSchedulerMessage(`${prefix}: ${error instanceof Error ? error.message : String(error)}`, true);
+}
+
+function promptForAdmin(message) {
+  setSchedulerMessage(message, false);
+  const scheduler = $("#scheduler");
+  if (scheduler) {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scheduler.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }
+  const input = $("#adminTokenInput");
+  if (input && !input.disabled) input.focus({ preventScroll: true });
+}
+
+function renderPresetButtons(presets, disabled) {
+  const container = $("#intervalPresets");
+  container.replaceChildren();
+  for (const [minutes, label] of presets) {
+    const button = el("button", {
+      type: "button",
+      class: "preset-button",
+      disabled,
+      "aria-label": `Set interval to ${formatInterval(minutes)}`,
+    }, label);
+    button.addEventListener("click", () => {
+      $("#intervalInput").value = String(minutes);
+      setSchedulerMessage(`Interval set to ${formatInterval(minutes)}. Save to apply it.`);
+    });
+    container.append(button);
+  }
+}
+
+function runTone(run) {
+  if (["success"].includes(run.conclusion) || ["success", "completed"].includes(run.status)) return "is-success";
+  if (["failure", "timed_out", "cancelled", "action_required", "startup_failure"].includes(run.conclusion)
+    || ["dispatch_failed", "dispatch_timeout"].includes(run.status)) return "is-failure";
+  if (["dispatching", "queued", "waiting", "requested", "pending", "in_progress"].includes(run.status)) return "is-active";
+  return "is-neutral";
+}
+
+function renderRunHistory(runs) {
+  const container = $("#runHistoryList");
+  if (!runs?.length) {
+    container.replaceChildren(el("p", { class: "method-note" }, "No scheduler runs recorded yet. The first due run will appear here."));
+    return;
+  }
+  container.replaceChildren(...runs.map((run) => {
+    const active = ["dispatching", "queued", "waiting", "requested", "pending", "in_progress"].includes(run.status);
+    const row = el("article", { class: `run-row ${runTone(run)}` });
+    const top = el(
+      "div",
+      { class: "run-row-top" },
+      el("span", { class: "run-dot", "aria-hidden": "true" }),
+      el("strong", {}, run.trigger === "manual" ? "Manual crawl" : "Scheduled crawl"),
+      el("span", { class: "run-status" }, runStatusLabel(run)),
+    );
+    const times = el(
+      "p",
+      { class: "run-times" },
+      `Dispatched ${formatDateTime(run.dispatched_at)}${run.started_at ? ` · started ${formatDateTime(run.started_at)}` : ""}${run.completed_at ? ` · completed ${formatDateTime(run.completed_at)}` : active ? " · in progress" : ""}`,
+    );
+    row.append(top, times);
+    if (run.live_count !== null && run.live_count !== undefined) {
+      row.append(el(
+        "p",
+        { class: "run-metrics" },
+        `${formatNumber(run.new_count ?? 0)} new · ${formatNumber(run.live_count)} live · ${formatNumber(run.stale_count ?? 0)} stale · ${formatNumber(run.unverified_count ?? 0)} review · ${formatNumber(run.fetched ?? 0)} rows`,
+      ));
+    }
+    if (run.error) row.append(el("p", { class: "run-error" }, run.error));
+    if (run.html_url) {
+      const link = externalLink("Open GitHub run", run.html_url, "link-button");
+      if (link) row.append(el("div", { class: "run-links" }, link));
+    }
+    return row;
+  }));
+}
+
+function renderScheduler() {
+  const connected = state.backend.connected;
+  const data = state.backend.state;
+  const schedule = data?.schedule;
+  const headline = $("#schedulerHeadline");
+  const summary = $("#schedulerSummary");
+  const nextRun = $("#nextRunAt");
+  const mode = $("#schedulerMode");
+  const intervalInput = $("#intervalInput");
+  const saveButton = $("#saveSchedule");
+  const runButton = $("#runNow");
+  const tokenInput = $("#adminTokenInput");
+  const unlockButton = $("#unlockButton");
+  const tokenStatus = $("#tokenStatus");
+  const presets = [[1, "1m"], [5, "5m"], [15, "15m"], [60, "1h"], [360, "6h"], [720, "12h"], [1440, "24h"]];
+
+  if (!state.backend.base) {
+    headline.textContent = "Static mirror · daily GitHub Actions";
+    summary.textContent = "This page shows the latest committed crawl. Connect the scheduler backend to choose an interval from one minute to 24 hours, dispatch crawls on demand and persist Saved/Applied/Ignored state.";
+    nextRun.textContent = "Daily schedule";
+    mode.textContent = "Static";
+    mode.className = "badge badge-source";
+    intervalInput.value = "1440";
+    intervalInput.disabled = true;
+    saveButton.disabled = true;
+    runButton.disabled = true;
+    tokenInput.disabled = true;
+    unlockButton.disabled = true;
+    tokenStatus.textContent = "";
+    tokenStatus.className = "token-status";
+    renderPresetButtons(presets, true);
+    renderRunHistory([]);
+    updateSchedulerMessageNode();
+    return;
+  }
+
+  if (!connected) {
+    headline.textContent = "Scheduler unreachable";
+    summary.textContent = "The configured scheduler API did not respond. The ranked feed above is still the latest committed crawl.";
+    nextRun.textContent = "—";
+    mode.textContent = "Offline";
+    mode.className = "badge badge-stale";
+    intervalInput.disabled = true;
+    saveButton.disabled = true;
+    runButton.disabled = true;
+    tokenInput.disabled = true;
+    unlockButton.disabled = true;
+    tokenStatus.textContent = "";
+    tokenStatus.className = "token-status";
+    renderPresetButtons(presets, true);
+    renderRunHistory([]);
+    if (!state.schedulerMessage.text && state.backend.error) {
+      state.schedulerMessage = { text: `Scheduler API unavailable: ${state.backend.error}`, error: true };
+    }
+    updateSchedulerMessageNode();
+    return;
+  }
+
+  const adminConfigured = state.backend.adminConfigured;
+  const activeRun = schedule?.activeRun ?? null;
+  const active = Boolean(activeRun);
+  headline.textContent = active ? "Crawl in progress" : "Scheduler online";
+  summary.textContent = `Crawls ${formatInterval(schedule.intervalMinutes)}. Cloudflare checks the clock each minute and dispatches GitHub Actions when due.${active ? " The next run starts after the current fetch completes." : ""}`;
+  nextRun.textContent = active
+    ? "After current run"
+    : schedule?.dueNow
+      ? "Due at next minute check"
+      : formatDateTime(schedule?.nextRunAt);
+  mode.textContent = "Cloudflare live";
+  mode.className = "badge badge-verified";
+  if (document.activeElement !== intervalInput) intervalInput.value = String(schedule.intervalMinutes ?? 60);
+  intervalInput.disabled = !adminConfigured;
+  saveButton.disabled = !adminConfigured;
+  runButton.disabled = !adminConfigured || active;
+  tokenInput.disabled = !adminConfigured;
+  unlockButton.disabled = !adminConfigured;
+  tokenStatus.textContent = !adminConfigured ? "Token missing on Worker" : state.adminToken ? "Unlocked" : "Locked";
+  tokenStatus.className = `token-status${state.adminToken ? " is-unlocked" : ""}${adminConfigured ? "" : " is-error"}`;
+  renderPresetButtons(presets, !adminConfigured);
+  renderRunHistory(data?.runs ?? []);
+  if (!state.schedulerMessage.text) {
+    if (!adminConfigured) state.schedulerMessage = { text: "ADMIN_TOKEN is not set on the Worker; scheduler controls are read-only.", error: true };
+    else if (!state.adminToken) state.schedulerMessage = { text: "Read-only until you unlock with the scheduler admin token.", error: false };
+  }
+  updateSchedulerMessageNode();
+}
+
+async function refreshBackend({ silent = false, rerenderJobs = true } = {}) {
+  if (!state.backend.base) {
+    renderScheduler();
+    return;
+  }
+  try {
+    const data = await apiRequest("/api/state", { auth: Boolean(state.adminToken) });
+    state.backend.state = data;
+    state.backend.connected = true;
+    state.backend.adminConfigured = Boolean(data.backend?.adminConfigured);
+    state.backend.error = "";
+    state.workStatuses = data.jobStatuses ?? {};
+    if (!silent) setSchedulerMessage("");
+    renderScheduler();
+    if (rerenderJobs) renderRankedList();
+  } catch (error) {
+    state.backend.connected = false;
+    state.backend.error = error instanceof Error ? error.message : String(error);
+    if (!silent) {
+      state.schedulerMessage = { text: `Scheduler API unavailable: ${state.backend.error}`, error: true };
+      renderRankedList();
+    }
+    renderScheduler();
+  }
+}
+
+async function initBackend() {
+  let config = {};
+  try {
+    const response = await fetch("./data/app-config.json", { cache: "no-store" });
+    if (response.ok) config = await response.json();
+  } catch {
+    config = {};
+  }
+  const params = new URLSearchParams(window.location.search);
+  state.backend.base = String(params.get("api") || config.apiBase || "").trim().replace(/\/+$/, "");
+  if (!state.backend.base) {
+    renderScheduler();
+    return;
+  }
+  if (state.adminToken) {
+    try {
+      await apiRequest("/api/auth/check", { method: "POST", auth: true });
+    } catch (error) {
+      if ([401, 503].includes(error?.status)) {
+        state.adminToken = "";
+        storeAdminToken("");
+      }
+    }
+  }
+  await refreshBackend();
+  state.backend.timer = window.setInterval(() => {
+    if (!document.hidden) refreshBackend({ silent: true, rerenderJobs: false });
+  }, 30_000);
+}
+
+async function unlockControls() {
+  if (!state.backend.connected) {
+    setSchedulerMessage("The scheduler backend is not connected.", true);
+    return;
+  }
+  if (!state.backend.adminConfigured) {
+    setSchedulerMessage("ADMIN_TOKEN is not configured on the Worker. Set the secret, then try again.", true);
+    return;
+  }
+  const token = $("#adminTokenInput").value.trim();
+  if (!token) {
+    setSchedulerMessage("Paste the scheduler admin token to unlock controls.", true);
+    $("#adminTokenInput").focus();
+    return;
+  }
+  try {
+    await apiRequest("/api/auth/check", { method: "POST", auth: true, token });
+    state.adminToken = token;
+    storeAdminToken(token);
+    $("#adminTokenInput").value = "";
+    await refreshBackend({ silent: true, rerenderJobs: true });
+    setSchedulerMessage("Controls unlocked in this browser.");
+    renderScheduler();
+  } catch (error) {
+    state.adminToken = "";
+    storeAdminToken("");
+    handleSchedulerError(error, "Could not unlock controls");
+  }
+}
+
+async function saveSchedule(event) {
+  event.preventDefault();
+  if (!state.backend.connected) return;
+  if (!state.backend.adminConfigured) {
+    setSchedulerMessage("ADMIN_TOKEN is not configured on the Worker; settings are read-only.", true);
+    return;
+  }
+  if (!state.adminToken) {
+    promptForAdmin("Enter the scheduler admin token to save an interval.");
+    return;
+  }
+  const value = Number($("#intervalInput").value);
+  if (!Number.isInteger(value) || value < 1 || value > 1440) {
+    setSchedulerMessage("Interval must be a whole number from 1 to 1,440 minutes.", true);
+    return;
+  }
+  setSchedulerMessage("Saving interval…");
+  try {
+    const response = await apiRequest("/api/schedule", {
+      method: "PUT",
+      body: { intervalMinutes: value },
+      auth: true,
+    });
+    if (response?.state) {
+      state.backend.state = response.state;
+      state.workStatuses = response.state.jobStatuses ?? state.workStatuses;
+    }
+    setSchedulerMessage(`Saved. Crawls will run ${formatInterval(value)}.`);
+    renderScheduler();
+    renderRankedList();
+  } catch (error) {
+    handleSchedulerError(error, "Could not save the interval");
+  }
+}
+
+async function runNow() {
+  if (!state.backend.connected) return;
+  if (!state.backend.adminConfigured) {
+    setSchedulerMessage("ADMIN_TOKEN is not configured on the Worker; crawls cannot be dispatched from here.", true);
+    return;
+  }
+  if (!state.adminToken) {
+    promptForAdmin("Enter the scheduler admin token to dispatch a crawl now.");
+    return;
+  }
+  setSchedulerMessage("Dispatching a crawl…");
+  try {
+    const response = await apiRequest("/api/run", { method: "POST", auth: true });
+    if (response?.state) {
+      state.backend.state = response.state;
+      state.workStatuses = response.state.jobStatuses ?? state.workStatuses;
+    }
+    setSchedulerMessage("Crawl dispatched. GitHub Actions will run it now; this page polls for the result.");
+    renderScheduler();
+    window.setTimeout(() => refreshBackend({ silent: true, rerenderJobs: false }), 2500);
+  } catch (error) {
+    if (error?.status === 409) {
+      setSchedulerMessage("A crawl is already running. Wait for it to complete, then try again.", false);
+      refreshBackend({ silent: true, rerenderJobs: false });
+      return;
+    }
+    handleSchedulerError(error, "Could not dispatch a crawl");
+  }
+}
+
+async function updateJobStatus(job, status) {
+  if (!job.historyKey) return;
+  if (!state.backend.connected) {
+    setSchedulerMessage("Connect the scheduler backend before tracking job states.", true);
+    return;
+  }
+  if (!state.adminToken) {
+    promptForAdmin(`Enter the scheduler admin token to mark this job as ${statusLabel(status).toLowerCase()}.`);
+    return;
+  }
+  const current = state.workStatuses[job.historyKey]?.status ?? null;
+  const nextStatus = current === status ? "seen" : status;
+  try {
+    const response = await apiRequest(`/api/jobs/${encodeURIComponent(job.historyKey)}/status`, {
+      method: "PUT",
+      body: { status: nextStatus },
+      auth: true,
+    });
+    if (nextStatus === "seen") delete state.workStatuses[job.historyKey];
+    else state.workStatuses[job.historyKey] = { status: nextStatus, updatedAt: response.updatedAt };
+    setSchedulerMessage(`${job.company} — ${job.title}: ${nextStatus === "seen" ? "status cleared" : `marked ${statusLabel(nextStatus).toLowerCase()}`}.`);
+    renderRankedList();
+  } catch (error) {
+    if (error?.status === 401) {
+      state.adminToken = "";
+      storeAdminToken("");
+      renderRankedList();
+    }
+    handleSchedulerError(error, "Could not update the job status");
+  }
 }
 
 function showLoadError(error) {
@@ -645,6 +1246,7 @@ function showLoadError(error) {
 
 async function init() {
   try {
+    state.adminToken = loadStoredAdminToken();
     const [jobsResponse, profileResponse] = await Promise.all([
       fetch("./data/jobs.json", { cache: "no-store" }),
       fetch("./data/profile.json", { cache: "no-store" }),
@@ -668,6 +1270,7 @@ async function init() {
     bindEvents();
     activateTab("ranked");
     renderRankedList();
+    await initBackend();
     if (window.location.hash) {
       requestAnimationFrame(() => {
         const target = document.getElementById(window.location.hash.slice(1));

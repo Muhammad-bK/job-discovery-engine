@@ -30,6 +30,7 @@
         <nav class="primary-nav" aria-label="Primary">
           <a href="#rankings">Rankings</a>
           <a href="#verification">Verification</a>
+          <a href="#scheduler">Scheduler</a>
           <a href="#method">Method</a>
         </nav>
         <a class="repo-link" href="https://github.com/Muhammad-bK/job-discovery-engine" target="_blank" rel="noopener noreferrer">
@@ -54,7 +55,7 @@
             <a class="button button-primary" href="#rankings">See ranked jobs <span aria-hidden="true">↓</span></a>
             <a class="button button-quiet" href="#method">How ranking works</a>
           </div>
-          <p class="hero-foot">No account. No CV upload. The feed is static; the scores are recomputed in your browser.</p>
+          <p class="hero-foot">No sign-up. No CV upload. The feed is static; scores are recomputed in your browser.</p>
         </div>
 
         <aside class="profile-card" aria-labelledby="profileName">
@@ -196,6 +197,18 @@
                 </select>
               </label>
               <label class="control">
+                <span class="control-label">History &amp; work</span>
+                <select id="statusFilter" name="status" aria-label="Filter by fetch history or work status">
+                  <option value="all">All jobs</option>
+                  <option value="new">New since last fetch</option>
+                  <option value="seen">Seen in previous fetch</option>
+                  <option value="unworked">Not worked on</option>
+                  <option value="saved">Saved</option>
+                  <option value="applied">Applied</option>
+                  <option value="ignored">Ignored</option>
+                </select>
+              </label>
+              <label class="control">
                 <span class="control-label">Sort</span>
                 <select id="sortFilter" name="sort" aria-label="Sort jobs">
                   <option value="rank">Best match</option>
@@ -242,6 +255,76 @@
         </div>
       </section>
 
+      <section id="scheduler" class="wrap section-block scheduler-section" aria-labelledby="scheduler-title">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Scheduler</p>
+            <h2 id="scheduler-title">Fetch on your clock.</h2>
+          </div>
+          <p>
+            Choose how often the crawler runs, from every minute to once a day. The scheduler dispatches the same
+            verified pipeline and records each fetch, while jobs are tagged as new since the previous fetch or
+            previously seen.
+          </p>
+        </div>
+
+        <div class="scheduler-panel">
+          <div class="scheduler-top">
+            <div>
+              <p class="eyebrow">Polling state</p>
+              <h3 id="schedulerHeadline">Static mirror</h3>
+              <p id="schedulerSummary" class="scheduler-summary"></p>
+            </div>
+            <div class="scheduler-next">
+              <span class="eyebrow">Next run</span>
+              <strong id="nextRunAt">—</strong>
+              <span id="schedulerMode" class="badge badge-source">Static</span>
+            </div>
+          </div>
+
+          <div class="scheduler-controls">
+            <form id="scheduleForm" class="schedule-form">
+              <label class="scheduler-field">
+                <span class="control-label">Interval</span>
+                <div class="interval-input-row">
+                  <input id="intervalInput" type="number" min="1" max="1440" step="1" inputmode="numeric" aria-label="Crawl interval in minutes" disabled>
+                  <span>minutes</span>
+                </div>
+              </label>
+              <div class="preset-wrap">
+                <span class="control-label">Quick set</span>
+                <div id="intervalPresets" class="preset-row" role="group" aria-label="Quick interval presets"></div>
+              </div>
+              <div class="scheduler-actions">
+                <button class="button button-primary button-small" id="saveSchedule" type="submit" disabled>Save interval</button>
+                <button class="button button-quiet button-small" id="runNow" type="button" disabled>Run now</button>
+              </div>
+            </form>
+            <div class="token-row">
+              <label class="scheduler-field token-field">
+                <span class="control-label">Admin token</span>
+                <input id="adminTokenInput" type="password" autocomplete="off" placeholder="Paste scheduler token" aria-label="Scheduler admin token">
+              </label>
+              <button class="button button-quiet button-small" id="unlockButton" type="button">Unlock</button>
+              <span id="tokenStatus" class="token-status" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <p id="schedulerMessage" class="scheduler-message" role="status" aria-live="polite"></p>
+
+          <div class="run-history">
+            <div class="run-history-head">
+              <div>
+                <p class="eyebrow">Run log</p>
+                <h3>Recent fetches</h3>
+              </div>
+              <p>Every dispatch, start and completion time is recorded in the scheduler database.</p>
+            </div>
+            <div id="runHistoryList" class="run-list"></div>
+          </div>
+        </div>
+      </section>
+
       <section id="method" class="wrap section-block method-section" aria-labelledby="method-title">
         <div class="method-copy">
           <p class="eyebrow">Show your work</p>
@@ -284,7 +367,7 @@
         <div>
           <p class="eyebrow">Sources in the last crawl</p>
           <div id="sourcesList" class="sources-list"></div>
-          <p class="footer-note">Crawling is scheduled daily in GitHub Actions. Only public, no-key job feeds are used.</p>
+          <p class="footer-note">Crawling runs through GitHub Actions; the scheduler can dispatch it every one to 1,440 minutes. Only public, no-key job feeds are used.</p>
         </div>
       </div>
       <div class="wrap footer-bottom">

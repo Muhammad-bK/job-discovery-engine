@@ -1,0 +1,19 @@
+{
+  "name": "job-radar-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "description": "Cloudflare Worker + D1 scheduler for Job Radar. Dispatches the GitHub Actions crawler on a configurable cadence and stores run history and job states.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply job-radar-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply job-radar-db --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

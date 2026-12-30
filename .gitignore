@@ -9,3 +9,9 @@ Thumbs.db
 .wrangler/
 tmp/
 *.local
+.dev.vars
+worker/.dev.vars
+.wrangler/
+worker/.wrangler/
+.tmp/
+worker/.tmp/
