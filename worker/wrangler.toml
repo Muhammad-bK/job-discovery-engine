@@ -21,6 +21,5 @@ DEFAULT_INTERVAL_MINUTES = "60"
 binding = "DB"
 database_name = "job-radar-db"
 # Replace this after `wrangler d1 create job-radar-db`.
-# Replaced with the real id after `wrangler d1 create job-radar-db`.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "9d38575f-944e-4ac2-965e-7cba2216d3f7"
 migrations_dir = "migrations"

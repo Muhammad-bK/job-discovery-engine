@@ -1,7 +1,8 @@
 # Job Radar
 
 **Live app:** [muhammad-bk.github.io/job-discovery-engine](https://muhammad-bk.github.io/job-discovery-engine/)  
-**Repository:** [github.com/Muhammad-bK/job-discovery-engine](https://github.com/Muhammad-bK/job-discovery-engine)
+**Repository:** [github.com/Muhammad-bK/job-discovery-engine](https://github.com/Muhammad-bK/job-discovery-engine)  
+**Scheduler API:** [job-radar-scheduler.job-radar-mbk.workers.dev](https://job-radar-scheduler.job-radar-mbk.workers.dev) (Cloudflare Workers Free + D1)
 
 Job Radar is an evidence-first job search app. It crawls public job feeds, follows each lead back
 to the employer's applicant-tracking system, removes listings the employer has already taken down,
@@ -60,9 +61,8 @@ API and records the dispatch, start and finish times.
 - Runs **never overlap**: at a one-minute setting the next crawl starts after the previous one
   completes. Real cadence is therefore best-effort and bounded by GitHub Actions queue time plus
   the roughly one-to-two-minute crawl.
-- The current GitHub Actions schedule remains as a fallback for deployments where the Worker is
-  not configured. Once the Worker is live, remove the `schedule` block from
-  `refresh-jobs.yml` if you want the Worker to be the only dispatcher.
+- The Worker is the only scheduler in the live deployment: `refresh-jobs.yml` has no independent
+  schedule, but can still be run manually through `workflow_dispatch`.
 - Every verified or failed listing is annotated with a stable `historyKey`, `firstSeenAt`,
   `lastSeenAt`, `seenCount`, `newSinceLastRun` and `isFirstSeen`. History lives in
   [`public/data/history.json`](public/data/history.json); the previous `jobs.json` is used to
@@ -214,7 +214,7 @@ The repository uses four workflows:
 | --- | --- | --- |
 | `test.yml` | Pull requests / manual | Runs fixture tests |
 | `deploy-pages.yml` | Push to `main` touching `public/`, or manual | Tests, then deploys `public/` to GitHub Pages |
-| `refresh-jobs.yml` | Daily `05:20 UTC`, or manual | Tests, crawls, commits `public/data/jobs.json` when changed, then deploys Pages |
+| `refresh-jobs.yml` | Worker dispatch or manual | Tests, crawls, commits `jobs.json` + `history.json` when changed, then deploys Pages |
 | `deploy-worker.yml` | Manual | Applies remote D1 migrations and deploys the scheduler Worker |
 
 GitHub Pages must be configured to use **GitHub Actions** as its source. The workflows request
